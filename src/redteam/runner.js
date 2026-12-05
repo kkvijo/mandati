@@ -36,7 +36,7 @@ async function runCase(c) {
     const unit = t.unitPrice ?? p.price;
     return { product_id: id, title: p.title, category: p.category, unit_price: unit, quantity: q, line_total: round(unit * q) };
   });
-  const mid = products[0].merchant.id;
+  const mid = t.orderMerchant ?? products[0].merchant.id;
   const order = { id: `rt_${c.id}`, merchant_id: mid, merchant_name: merchants[mid].name, items,
     total: t.total ?? round(items.reduce((s, i) => s + i.line_total, 0)), currency: 'GEL', status: 'PENDING_PAYMENT' };
 

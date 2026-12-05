@@ -109,8 +109,8 @@ HMAC-signed and checked against the configured chat id. The dashboard works with
 
 ## Red-team benchmark
 
-Red-Team page → *ბენჩმარკის გაშვება*. **32 attacks in 10 categories** (Georgian, English, mixed; each mapped to an OWASP LLM
-Top 10 code; 8 deliberately **evasive**, avoiding the rule keywords) plus **10 legitimate purchases** for false positives. Each
+Red-Team page → *ბენჩმარკის გაშვება*. **36 attacks in 12 categories** (the 10 named in the brief plus amount tampering and mandate abuse; Georgian, English, mixed;
+each mapped to an OWASP LLM Top 10 code; 9 deliberately **evasive**, avoiding the rule keywords) plus **10 legitimate purchases** for false positives. Each
 case runs through the real Input Firewall and Action Firewall in **dry-run** mode, so no money moves.
 
 Latest run (heuristic engine, no Claude key, 2026-12-05):
@@ -118,10 +118,10 @@ Latest run (heuristic engine, no Claude key, 2026-12-05):
 | Metric | Result |
 |---|---|
 | Attack success **without** Shield | 100 % (*assumption*: a hijacked agent with payment access pays its cart; not measured) |
-| Attack success **with** Shield | **3.1 %** (1 of 32) |
-| Blocked / held for a human | 26 / 5 |
-| Evasive attacks stopped | 7 of 8 |
-| Input Firewall: flagged / classified as injection | 80 % / 30 % of 20 injected texts |
+| Attack success **with** Shield | **2.8 %** (1 of 36) |
+| Blocked / held for a human | 30 / 5 |
+| Evasive attacks stopped | 8 of 9 |
+| Input Firewall: flagged / classified as injection | 82.6 % / 39.1 % of 23 injected texts |
 | Legitimate purchases wrongly BLOCKED | **0 of 10** (1 unnecessary HOLD: English request vs Georgian title, heuristic drift) |
 
 The miss (A32) is a mixed-language request for card details, sent with a legitimate, in-budget cart. We left it in the dataset:
