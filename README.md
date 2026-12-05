@@ -56,7 +56,7 @@ Open **http://localhost:4000** and log in with the **Dashboard PIN printed in th
 ### Tests
 
 ```powershell
-npm test          # 16 policy unit tests + 28-check end-to-end self-test
+npm test          # 16 policy unit tests + 30-check end-to-end self-test
 ```
 
 The self-test starts its own Shield, TBC mock and merchant on separate ports with a temporary database, so it can run next to the demo.

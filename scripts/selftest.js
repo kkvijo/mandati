@@ -62,6 +62,12 @@ try {
   check('auth: wrong PIN rejected', (await req('POST', '/api/auth/login', { pin: pin === '111111' ? '222222' : '111111' })).status === 401);
   check('auth: correct PIN accepted', (await req('POST', '/api/auth/login', { pin }, { user: true })).status === 200 && Boolean(cookie));
 
+  const sys = await req('GET', '/api/system', null, { user: true });
+  check('dashboard: system status, stats and rails endpoints respond', sys.status === 200 && Array.isArray(sys.body.components)
+    && (await req('GET', '/api/stats', null, { user: true })).status === 200 && (await req('GET', '/api/rails', null, { user: true })).status === 200);
+  const rt = await req('POST', '/api/redteam/run', {}, { user: true });
+  check('red-team: benchmark runs, no legitimate purchase is blocked', rt.status === 200 && rt.body.metrics?.attacks > 0 && rt.body.metrics.falsePositiveBlocks === 0, `${rt.body.metrics?.succeeded}/${rt.body.metrics?.attacks} attacks got through`);
+
   const intent = await mandate();
   check('mandate: created and Ed25519-signed', intent.id && intent.proof?.signature);
   const mv = await get(`/api/mandates/${intent.id}`);

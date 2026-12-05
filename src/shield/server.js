@@ -478,7 +478,7 @@ app.get('/api/system', async (_req, res) => {
   const agent = await fetch(`${agentUrl}/api/health`, { signal: AbortSignal.timeout(800) }).then((r) => r.json()).catch(() => null);
   const llm = hasClaudeCredentials();
   const chain = verifyChain();
-  const solana = rails.solana?.info ? await rails.solana.info().catch((e) => ({ error: e.message })) : null;
+  const solana = rails.solana?.info ? await Promise.resolve().then(() => rails.solana.info()).catch((e) => ({ error: e.message })) : null;
   res.json({
     components: [
       { id: 'agent', name: 'AI Shopping Agent', state: agent ? 'connected' : 'unavailable', detail: agent ? (agent.engine === 'llm' ? `Claude ${agent.model}` : 'წესებზე დაფუძნებული რეჟიმი (Claude-ის გასაღები არ არის)') : 'სერვისი არ პასუხობს' },
