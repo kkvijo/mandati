@@ -15,11 +15,14 @@
     "demo": "node scripts/run-all.js",
     "selftest": "node scripts/selftest.js",
     "test": "node --test test/policy.test.js && node scripts/selftest.js",
-    "reset": "node scripts/reset.js"
+    "reset": "node scripts/reset.js",
+    "solana:setup": "node scripts/solana-setup.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "zod": "^4.6.7"
