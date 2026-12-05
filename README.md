@@ -47,7 +47,7 @@ copy .env.example .env
 npm run demo
 ```
 
-Open **http://localhost:4000** and log in with the **Dashboard PIN printed in the terminal**. The PIN is generated on each start. To keep it fixed, set `DASHBOARD_PIN` in `.env`.
+Open **http://localhost:4000** and log in with the **Dashboard PIN**. It is printed in the terminal and saved in `DASHBOARD-PIN.txt` (gitignored, generated once). To choose your own, set `DASHBOARD_PIN` in `.env`.
 
 - **Claude key (optional but recommended):** set `ANTHROPIC_API_KEY` in `.env` (or run `ant auth login`). Without a key the
   agent runs as a **rule-based fallback agent**, and the quarantine and drift judge use heuristics. The UI labels this mode.

@@ -3,13 +3,20 @@
 // The merchant MCP server is spawned over stdio by the agent and (separately) by the Shield.
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { config, ROOT } from '../src/config.js';
 
 // Shared secret that lets ONLY the Shield mark merchant orders as paid. The agent never receives it.
 const gatewayToken = crypto.randomBytes(16).toString('hex');
 // The human user's dashboard PIN. Only the Shield gets it; the agent process does not.
-const pin = config.dashboardPin || String(crypto.randomInt(100000, 1000000));
+// PIN for the human user: from .env, else from DASHBOARD-PIN.txt (gitignored), else generated once and saved there
+// so it stays the same between restarts and is easy to find.
+const PIN_FILE = path.join(ROOT, 'DASHBOARD-PIN.txt');
+const savedPin = (() => { try { return fs.readFileSync(PIN_FILE, 'utf8').match(/d{4,12}/)?.[0] ?? ''; } catch { return ''; } })();
+const pin = config.dashboardPin || savedPin || String(crypto.randomInt(100000, 1000000));
+if (!config.dashboardPin && !savedPin) fs.writeFileSync(PIN_FILE, `Mandati Shield dashboard PIN (local demo only): ${pin}
+`);
 
 const procs = [];
 function start(name, file, extraEnv = {}, color = 37) {
@@ -33,7 +40,7 @@ for (const [n, f, e, c] of children) {
   start(n, f, e, c);
   await new Promise((r) => setTimeout(r, 700));
 }
-console.log(`\nDashboard: http://localhost:${config.ports.shield}\nDashboard PIN: ${pin}${config.dashboardPin ? ' (from .env)' : ' (generated now; set DASHBOARD_PIN in .env to keep it fixed)'}\n`);
+console.log(`\nDashboard: http://localhost:${config.ports.shield}\nDashboard PIN: ${pin}${config.dashboardPin ? ' (from .env)' : ' (saved in DASHBOARD-PIN.txt; set DASHBOARD_PIN in .env to choose your own)'}\n`);
 
 const stop = () => { procs.forEach((p) => p.kill()); process.exit(0); };
 process.on('SIGINT', stop);
