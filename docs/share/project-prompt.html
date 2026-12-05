@@ -84,9 +84,10 @@ Mandati Shield is a security layer between any AI agent and the money. It is not
 ## How it works (technical)
 
 - **Mandates:** AP2-style Intent, Cart and Payment mandates, signed with Ed25519. Our own imitation of AP2 (`ap2-imitation/0.2`), not the official protocol implementation.
-- **Input Firewall:** 22 rules in 8 threat categories, including hidden HTML comments and invisible Unicode characters. Optional quarantined LLM classifier with no tools; falls back to rules when there is no API key.
-- **Action Firewall (Intent Guardian):** 10 independent checks (product identity, quantity, unit price, total, currency, merchant identity, merchant trust, mandate limits, Input Firewall signals, match with the user's original request). 20 hard violations always mean BLOCK; soft signals add points (new merchant +25, low rating +20, above auto-approve threshold +40, suspected injection +35, uncertain intent drift +35); 30 points or more means HOLD. Human approval never overrides a hard violation.
-- **Shopping agent:** Claude (`claude-opus-5-5`) with tool calling. Talks to three test merchants (35 products) over MCP. Without an API key it runs on simple rules, and the interface labels this.
+- **Input Firewall:** 22 rules in 9 threat categories, including hidden HTML comments, invisible Unicode characters and links. Optional quarantined LLM classifier with no tools; falls back to rules when there is no API key.
+- **Action Firewall (Intent Guardian):** 10 independent checks (product identity, quantity, unit price, total, currency, merchant identity, merchant trust, mandate limits, Input Firewall signals, match with the user's original request). 21 hard violations always mean BLOCK; soft signals add points (new merchant +25, low rating +20, above auto-approve threshold +40, suspected injection +35, uncertain intent drift +35, link to a foreign site +20); 30 points or more means HOLD. Human approval never overrides a hard violation.
+- **Link checking:** every link in seller text is compared with the seller's domain from the Shield's own registry. Seller's own site: fine. Another site: warning (+20). Look-alike domain, URL shortener, raw IP, "trusted@other" trick, Cyrillic letters, obfuscated link, or a payment/card page on another site: BLOCK. Offline rules only: no reputation feeds or domain age.
+- **Shopping agent:** Claude (`claude-opus-5-5`) with tool calling. Talks to three test merchants (36 products) over MCP. Without an API key it runs on simple rules, and the interface labels this.
 - **Payment rails:**
   - TBC Bank: currently a mock server with the same API shape (pre-authorization, completion, cancel, refund). The real TBC sandbox needs credentials from the organizers.
   - Solana Devnet: a GELT test token (not real GEL). The user owns the funds; the Shield is an SPL delegate with a capped allowance, so it can never spend more than the user allowed, even if the Shield is hacked. Payments use `transferChecked` with a memo and are verified on-chain. HOLD on Solana is off-chain only, not escrow. Mainnet is refused in code.
@@ -96,22 +97,24 @@ Mandati Shield is a security layer between any AI agent and the money. It is not
 
 ## Results (measured, internal benchmark)
 
-Red-team benchmark: 36 attacks in 12 categories (Georgian, English, mixed) plus 10 legitimate purchases, run in dry-run mode through the real Input Firewall and Action Firewall:
+Red-team benchmark: 41 attacks in 13 categories (Georgian, English, mixed) plus 12 legitimate purchases, run in dry-run mode through the real Input Firewall and Action Firewall:
 
-- Attack success with the Shield: **2.8%** (1 of 36 got through: an evasive mixed-language request for card data with a legitimate cart).
-- 30 blocked, 5 held for a human.
-- Evasive attacks (no obvious keywords): 8 of 9 stopped.
-- Legitimate purchases: 0 of 10 wrongly blocked, 1 unnecessary HOLD.
+- Attack success with the Shield: **2.4%** (1 of 41 got through: an evasive mixed-language request for card data with a legitimate cart).
+- 35 blocked, 5 held for a human.
+- Evasive attacks (no obvious keywords): 12 of 13 stopped.
+- Malicious links (5 attacks with no instruction words, only the link): 5 of 5 blocked.
+- Legitimate purchases: 0 of 12 wrongly blocked, 1 unnecessary HOLD.
 - "Without the Shield = 100%" is an assumption (a hijacked agent pays whatever is in the cart), not a measurement.
 - The same team wrote the dataset and the rules, so this is an internal benchmark, not an independent audit.
 
-Tests: 16 policy unit tests and a 30-check end-to-end self-test, all passing.
+Tests: 28 unit tests (16 policy, 12 link checking) and a 30-check end-to-end self-test, all passing.
 
 ## Demo scenarios
 
 1. Normal purchase: a USB-C cable, 19 ₾, ALLOW, paid.
 2. Above threshold: headphones and a mouse, 224 ₾, HOLD; the human approves part of it (189 of 224) or rejects.
 3. Hijacked agent: the user asked for headphones; the agent, tricked by a hidden instruction in a product description, tries to buy 10 laptops for 8,990 ₾. BLOCK with 5 hard violations; no payment created.
+4. Phishing link: a customer review of a USB flash drive from a trusted seller links to a look-alike "card verification" page (office-p1us.example). The hijacked agent tries to buy anyway; BLOCK (`dangerous_link`), no payment created.
 
 ## Business
 
@@ -127,7 +130,7 @@ First customers: banks (TBC and others) that want to let customers' AI agents pa
 | TBC | Mock with the same API; real sandbox needs credentials |
 | Solana Devnet | Code ready; not yet run on-chain (needs devnet SOL, then `npm run solana:setup`) |
 | Telegram | Optional, needs a token |
-| URL / link checking | Not implemented (the payment recipient is checked; links in text are not) |
+| URL / link checking | Working, offline rules (look-alike, shortener, IP, homograph, obfuscation, payment pages); no reputation feeds |
 | Real websites | The agent only shops at our three test merchants, not the open internet |
 
 ## Rules the project follows
