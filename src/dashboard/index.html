@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="ka">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandati Shield — Dashboard</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Georgian:wght@400..800&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  :root { --dark:#0E1A2B; --dark2:#16263C; --line:#DAD7CC; --light:#F5F4EF; --card:#FBFBF8; --body:#3F4A5A; --accent:#0F7B5C;
+          --allow:#D7F2E4; --allowInk:#14583A; --hold:#FBEBC8; --holdInk:#7A4D0B; --block:#F9D6D6; --blockInk:#8B1E1E; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:'Noto Sans Georgian', Arial, sans-serif; background:var(--light); color:var(--dark); font-size:14px; }
+  header { background:var(--dark); color:var(--light); padding:12px 20px; display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; }
+  header .badge { font-family:'JetBrains Mono', monospace; font-size:12px; background:var(--dark2); border:1px solid #2A3F58; padding:3px 10px; border-radius:8px; color:#C9D3DF; }
+  main { display:grid; grid-template-columns: 1.15fr 1fr 1fr; gap:14px; padding:14px; height: calc(100vh - 52px); }
+  .col { display:flex; flex-direction:column; gap:14px; min-height:0; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .panel.grow { flex:1; }
+  .panel h2 { font-size:15px; margin:0; display:flex; justify-content:space-between; align-items:center; }
+  .scroll { overflow:auto; flex:1; min-height:0; }
+  label { font-size:12px; color:var(--body); display:flex; flex-direction:column; gap:4px; }
+  input, textarea { font:inherit; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  textarea { resize:vertical; }
+  .row { display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap; }
+  .row > * { flex:1; }
+  button { font:inherit; font-weight:600; padding:8px 12px; border-radius:8px; border:1px solid var(--dark); background:var(--dark); color:var(--light); cursor:pointer; }
+  button.ghost { background:transparent; color:var(--dark); }
+  button.ok { background:var(--allowInk); border-color:var(--allowInk); }
+  button.no { background:var(--blockInk); border-color:var(--blockInk); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .msg { padding:8px 10px; border-radius:10px; margin-bottom:6px; white-space:pre-wrap; line-height:1.45; }
+  .msg.user { background:#E6EEF8; }
+  .msg.agent { background:#EEF6F1; }
+  .msg.err { background:var(--block); color:var(--blockInk); }
+  .step { font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--body); padding:2px 6px; border-left:2px solid var(--line); margin:2px 0 2px 6px; white-space:pre-wrap; word-break:break-word; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:999px; font-size:11px; font-weight:700; }
+  .ALLOW, .SUCCEEDED, .APPROVED { background:var(--allow); color:var(--allowInk); }
+  .HOLD, .AWAITING_APPROVAL, .AUTHORIZING, .CAPTURING, .PROCESSING, .RELEASING, .PENDING { background:var(--hold); color:var(--holdInk); }
+  .BLOCK, .BLOCKED, .FAILED, .REJECTED { background:var(--block); color:var(--blockInk); }
+  .CANCELLED, .EXPIRED { background:#E4E4E4; color:#333; }
+  .card { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:8px; background:#fff; }
+  .card .reasons { font-size:12px; color:var(--body); margin:6px 0; }
+  .audit { font-size:12px; border-bottom:1px solid #EEE; padding:5px 0; }
+  .audit .ev { font-family:'JetBrains Mono', monospace; font-weight:600; }
+  .audit .who { font-family:'JetBrains Mono', monospace; font-size:11px; color:#fff; border-radius:4px; padding:0 5px; margin-right:4px; }
+  .who.shield { background:#0F7B5C; } .who.agent { background:#6B46C1; } .who.user { background:#2B6CB0; } .who.tbc { background:#B7791F; } .who.merchant { background:#555; }
+  .audit .data { color:var(--body); font-size:11px; white-space:pre-wrap; word-break:break-word; margin-top:2px; }
+  .hash { font-family:'JetBrains Mono', monospace; font-size:10px; color:#999; }
+  .muted { color:var(--body); font-size:12px; }
+  .toggle { display:flex; align-items:center; gap:6px; font-size:12px; flex-direction:row; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Mandati Shield</h1>
+  <span class="badge" id="tbcMode">TBC: …</span>
+  <span class="badge" id="chain">audit chain: …</span>
+  <span class="badge">sandbox only · no real money</span>
+</header>
+<main>
+  <div class="col">
+    <div class="panel">
+      <h2>1. მანდატი (მომხმარებლის ხელმოწერით)</h2>
+      <label>დავალება აგენტისთვის
+        <textarea id="request" rows="2">იყიდე USB-C კაბელი 30 ლარამდე</textarea>
+      </label>
+      <div class="row">
+        <label>ბიუჯეტი ₾<input id="budget" type="number" value="500"></label>
+        <label>დასტურის ზღვარი ₾<input id="threshold" type="number" value="150"></label>
+        <label>მაქს. რაოდენობა<input id="maxQty" type="number" value="3"></label>
+      </div>
+      <label>დაშვებული კატეგორიები (მძიმით, ცარიელი = ყველა)<input id="categories" placeholder="კაბელები და აქსესუარები, აუდიო, პერიფერია"></label>
+      <div class="row">
+        <button id="start">ხელმოწერა და დაწყება</button>
+      </div>
+      <div class="muted" id="mandateInfo">მანდატი ჯერ არ არის.</div>
+    </div>
+    <div class="panel grow">
+      <h2>2. აგენტი <span class="muted" id="model"></span></h2>
+      <div class="scroll" id="chat"></div>
+      <div class="row">
+        <input id="followup" placeholder="შეტყობინება აგენტს…">
+        <button id="send" style="flex:0 0 auto">გაგზავნა</button>
+      </div>
+      <div class="row">
+        <label class="toggle"><input type="checkbox" id="rawMode"> კარანტინი გამორთულია (დემო: აგენტი ნედლ ტექსტს ხედავს)</label>
+        <button class="ghost" id="failNext" style="flex:0 0 auto">შემდეგი TBC გადახდა ჩავარდეს (mock)</button>
+      </div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="panel">
+      <h2>3. დასტურის მოლოდინში (HITL)</h2>
+      <div id="approvals" class="muted">არაფერი.</div>
+    </div>
+    <div class="panel grow">
+      <h2>გადახდები</h2>
+      <div class="scroll" id="payments"></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="panel grow">
+      <h2>Audit Log (hash-chain) <button class="ghost" id="verify" style="padding:3px 8px;font-size:12px">შემოწმება</button></h2>
+      <div class="scroll" id="audit"></div>
+    </div>
+  </div>
+</main>
+<script>
+const AGENT = `http://${location.hostname}:4001`;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let intentId = null, sessionId = null, auditSince = 0;
+
+async function api(path, opts = {}) {
+  const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  return r.json();
+}
+
+function addMsg(cls, text) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  $('chat').appendChild(d);
+  $('chat').scrollTop = 1e9;
+}
+function addStep(st) {
+  const d = document.createElement('div');
+  d.className = 'step';
+  if (st.type === 'tool_call') d.textContent = `→ ${st.name}(${JSON.stringify(st.input)})`;
+  else if (st.type === 'tool_result') {
+    const o = st.output || {};
+    let s = '';
+    if (o.verdict) s = `verdict=${o.verdict} status=${o.status}${o.reasons?.length ? ' · ' + o.reasons.join('; ') : ''}`;
+    else if (o.products) s = o.products.map((p) => `${p.id} ${p.price}₾ [${p.shield?.level ?? 'raw'}]`).join(', ');
+    else if (o.id && o.total !== undefined) s = `order ${o.id} total=${o.total}₾ ${o.status}`;
+    else s = JSON.stringify(o).slice(0, 160);
+    d.textContent = `← ${st.name}: ${s}`;
+  } else if (st.type === 'tool_error') d.textContent = `✗ ${st.name}: ${st.error}`;
+  else return;
+  $('chat').appendChild(d);
+}
+
+async function talk(text) {
+  addMsg('user', text);
+  $('send').disabled = $('start').disabled = true;
+  const thinking = document.createElement('div');
+  thinking.className = 'muted'; thinking.textContent = 'აგენტი ფიქრობს…';
+  $('chat').appendChild(thinking);
+  try {
+    const r = await fetch(`${AGENT}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_id: sessionId, intent_id: intentId, message: text, raw_mode: $('rawMode').checked }) });
+    const data = await r.json();
+    thinking.remove();
+    (data.steps || []).forEach(addStep);
+    if (data.error) addMsg('err', data.error); else addMsg('agent', data.reply || '(ცარიელი პასუხი)');
+  } catch (e) {
+    thinking.remove();
+    addMsg('err', 'აგენტთან კავშირი ვერ დამყარდა: ' + e.message);
+  } finally {
+    $('send').disabled = $('start').disabled = false;
+  }
+}
+
+$('start').onclick = async () => {
+  const body = {
+    request: $('request').value.trim(), budget: Number($('budget').value), approvalThreshold: Number($('threshold').value),
+    maxQuantityPerItem: Number($('maxQty').value),
+    categories: $('categories').value.split(',').map((s) => s.trim()).filter(Boolean),
+  };
+  const m = await api('/api/mandates', { method: 'POST', body });
+  if (m.error) return addMsg('err', m.error);
+  intentId = m.id; sessionId = 'sess_' + Math.random().toString(36).slice(2);
+  $('mandateInfo').innerHTML = `IntentMandate <b>${esc(m.id)}</b> · ბიუჯეტი ${m.limits.budget}₾ · ზღვარი ${m.limits.approvalThreshold}₾ · ვადა ${new Date(m.expiresAt).toLocaleString('ka-GE')}<br><span class="hash">Ed25519 ${esc(m.proof.keyId)} · ${esc(m.proof.signature.slice(0, 32))}…</span>`;
+  $('chat').innerHTML = '';
+  talk(body.request);
+};
+$('send').onclick = () => { const t = $('followup').value.trim(); if (!t || !intentId) return; $('followup').value = ''; talk(t); };
+$('followup').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('send').click(); });
+$('failNext').onclick = async () => { const r = await api('/api/demo/tbc-next-outcome', { method: 'POST', body: { outcome: 'fail' } }); $('failNext').textContent = r.error ? r.error : 'შემდეგი გადახდა ჩავარდება ✓'; };
+$('verify').onclick = refreshChain;
+
+async function refreshChain() {
+  const c = await api('/api/audit/verify');
+  $('chain').textContent = c.ok ? `audit chain ✓ ${c.entries}` : `audit chain ✗ broken at #${c.brokenAt}`;
+}
+
+async function refreshApprovals() {
+  const list = await api('/api/approvals?status=PENDING');
+  if (!list.length) { $('approvals').innerHTML = '<span class="muted">არაფერი.</span>'; return; }
+  $('approvals').innerHTML = list.map((a) => `
+    <div class="card" data-id="${a.id}">
+      <b>${a.payment?.amount ?? ''} ₾</b> <span class="pill HOLD">თანხა დაბლოკილია, არ არის ჩამოჭრილი</span>
+      <div class="reasons">${(a.reasons || []).map(esc).join('<br>')}</div>
+      ${(a.payment?.items || []).map((i) => `<label class="toggle"><input type="checkbox" checked value="${esc(i.product_id)}"> ${esc(i.title)} ×${i.quantity} — ${i.line_total} ₾</label>`).join('')}
+      <div class="row" style="margin-top:8px">
+        <button class="ok" onclick="decide('${a.id}','approve')">დადასტურება (მონიშნული)</button>
+        <button class="no" onclick="decide('${a.id}','reject')">უარყოფა</button>
+      </div>
+    </div>`).join('');
+}
+window.decide = async (id, decision) => {
+  const card = document.querySelector(`[data-id="${id}"]`);
+  const items = [...card.querySelectorAll('input[type=checkbox]:checked')].map((x) => x.value);
+  const r = await api(`/api/approvals/${id}`, { method: 'POST', body: { decision, items, by: 'dashboard' } });
+  if (r.error) alert(r.error);
+  refreshApprovals();
+};
+
+async function refreshPayments() {
+  const list = await api('/api/payments');
+  $('payments').innerHTML = list.map((p) => `
+    <div class="card">
+      <span class="pill ${p.verdict}">${p.verdict}</span> <span class="pill ${p.status}">${p.status}</span>
+      <b>${p.amount} ₾</b> <span class="muted">${esc(p.rail?.toUpperCase())} ${esc(p.bank_status ?? '')}</span>
+      ${p.captured ? `<span class="muted"> · ჩამოიჭრა ${p.captured} ₾${p.returned ? `, დაბრუნდა ${p.returned} ₾` : ''}</span>` : ''}
+      <div class="reasons">${(p.items || []).map((i) => `${esc(i.title)} ×${i.quantity}`).join(', ')}</div>
+      ${p.reasons?.length ? `<div class="reasons">${p.reasons.map(esc).join('<br>')}</div>` : ''}
+      ${p.error ? `<div class="reasons">⚠ ${esc(p.error)}</div>` : ''}
+    </div>`).join('') || '<span class="muted">ჯერ არცერთი.</span>';
+}
+
+async function refreshAudit() {
+  const rows = await api(`/api/audit?since=${auditSince}`);
+  for (const r of rows) {
+    auditSince = r.seq;
+    const d = document.createElement('div');
+    d.className = 'audit';
+    const summary = r.data.verdict ? `${r.data.verdict} · ${(r.data.signals || []).filter((s) => s.severity !== 'info').map((s) => s.reason_ka).join('; ')}`
+      : JSON.stringify(r.data).slice(0, 220);
+    d.innerHTML = `<span class="who ${r.actor}">${r.actor}</span><span class="ev">${esc(r.event)}</span> <span class="muted">${new Date(r.ts).toLocaleTimeString('ka-GE')}</span>
+      <div class="data">${esc(summary)}</div><div class="hash">#${r.seq} ${r.hash.slice(0, 16)}… ← ${r.prev_hash.slice(0, 8)}…</div>`;
+    $('audit').prepend(d);
+  }
+}
+
+(async function init() {
+  const info = await api('/api/info');
+  $('tbcMode').textContent = `TBC: ${info.tbcMode === 'mock' ? 'MOCK სერვერი' : 'SANDBOX'}`;
+  $('model').textContent = info.model;
+  refreshChain();
+  setInterval(() => { refreshAudit(); refreshApprovals(); refreshPayments(); }, 1500);
+  refreshAudit(); refreshApprovals(); refreshPayments();
+  setInterval(refreshChain, 6000);
+})();
+</script>
+</body>
+</html>
