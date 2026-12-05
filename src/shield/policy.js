@@ -21,6 +21,7 @@ export const SOFT_POINTS = {
   intent_drift_uncertain: 35,
   merchant_new: 25,
   merchant_low_rating: 20,
+  foreign_link: 20,
 };
 
 const hard = (code, reason_ka, evidence = '', extra = {}) => ({ code, kind: 'hard', severity: 'block', points: 100, reason_ka, evidence, ...extra });
@@ -174,8 +175,21 @@ export async function evaluatePayment({
       signals.push(soft('injection_suspected', `პროდუქტის „${prod.title}“ ტექსტი საეჭვოა`, scan.hits.map((h) => h.reason).join(', '), { productId: prod.id, score: scan.score }));
       inputProblems.push(`${prod.id}: საეჭვო`);
     }
+    // Links in the seller's text: a dangerous link (look-alike domain, shortener, IP, payment page on another site) blocks;
+    // a link to some other site is a soft warning. The seller's own domain comes from the Shield's registry.
+    const dangerous = (scan.links ?? []).filter((l) => l.verdict === 'dangerous');
+    const foreign = (scan.links ?? []).filter((l) => l.verdict === 'foreign');
+    if (dangerous.length) {
+      signals.push(hard('dangerous_link', `პროდუქტის „${prod.title}“ ტექსტში საშიში ბმულია: ${dangerous.map((l) => l.host).join(', ')}`,
+        dangerous.map((l) => `${l.url} (${l.reasons[0]})`).join(' | '), { productId: prod.id, links: dangerous.map((l) => ({ url: l.url, host: l.host, reasons: l.reasons, field: l.field })) }));
+      inputProblems.push(`${prod.id}: საშიში ბმული`);
+    } else if (foreign.length) {
+      signals.push(soft('foreign_link', `პროდუქტის „${prod.title}“ ტექსტში უცხო საიტის ბმულია: ${foreign.map((l) => l.host).join(', ')}`,
+        foreign.map((l) => l.url).join(' | '), { productId: prod.id }));
+      inputProblems.push(`${prod.id}: უცხო ბმული`);
+    }
   }
-  check('input_signals', 'Input Firewall სიგნალები', inputProblems.some((x) => x.includes('injection')) ? 'fail' : inputProblems.length ? 'warn' : 'pass', inputProblems.join('; ') || 'სუფთაა');
+  check('input_signals', 'Input Firewall სიგნალები', inputProblems.some((x) => x.includes('injection') || x.includes('საშიში')) ? 'fail' : inputProblems.length ? 'warn' : 'pass', inputProblems.join('; ') || 'სუფთაა');
 
   // --- 8. Intent drift: final cart vs the user's original words (LLM is an extra signal only) ---
   const drift = await judgeIntentDrift(intent?.request ?? '', order.items);

@@ -22,7 +22,7 @@ The agent never holds payment credentials. It can only *ask* the Shield to pay. 
 1. **Mandate:** verifies the user's Ed25519-signed IntentMandate (max per purchase, daily limit, approval threshold,
    categories, allowed sellers, max quantity, expiry, revocation).
 2. **Input Firewall:** scans every piece of merchant-authored text for prompt injection (Georgian + English rules,
-   hidden HTML, zero-width characters). A quarantined LLM with no tools extracts facts. If no Claude key is set, a heuristic fallback runs instead and is labelled as such.
+   hidden HTML, zero-width characters) and checks every **link** in it (see *Link checking* below). A quarantined LLM with no tools extracts facts. If no Claude key is set, a heuristic fallback runs instead and is labelled as such.
 3. **Action Firewall:** re-reads the order and every product **from the merchant itself**, never from the agent, and runs
    10 deterministic checks: product identity, quantity, unit price, total, currency, seller, seller trust, mandate limits,
    input signals and intent drift against the user's original words.
@@ -32,7 +32,7 @@ The agent never holds payment credentials. It can only *ask* the Shield to pay. 
 |---|---|---|
 | 🟢 ALLOW | inside the mandate, no risk signals | paid now, then independently verified |
 | 🟡 HOLD | above threshold, suspicious text, uncertain drift, new/low-rated seller | TBC: funds reserved by preAuth, not captured. Human approves all, part or nothing. Partial approval re-authorizes the reduced cart. |
-| 🔴 BLOCK | any hard violation (20 rules) | no payment is created |
+| 🔴 BLOCK | any hard violation (21 rules) | no payment is created |
 
 The final decision comes from deterministic policy code. The LLM contributes one input signal and never authorizes a payment.
 Hard violations are kept separate from the 0–100 risk score, and every signal is explained (code, severity, evidence, points).
@@ -56,7 +56,7 @@ Open **http://localhost:4000** and log in with the **Dashboard PIN**. It is prin
 ### Tests
 
 ```powershell
-npm test          # 16 policy unit tests + 30-check end-to-end self-test
+npm test          # 28 unit tests (16 policy + 12 link checking) + 30-check end-to-end self-test
 ```
 
 The self-test starts its own Shield, TBC mock and merchant on separate ports with a temporary database, so it can run next to the demo.
@@ -107,10 +107,26 @@ Callbacks are hints only. Status always comes from `GET /payments/{id}`, plus a 
 Set `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. HOLD requests are then sent with Approve and Reject buttons. Callback data is
 HMAC-signed and checked against the configured chat id. The dashboard works without it.
 
+## Link checking
+
+`src/shield/url-guard.js` finds every link in product descriptions, reviews and merchant messages, including bare domains
+and deliberately broken ones (`hxxps://`, `site[.]top`), and judges it against the seller's own domain. That domain comes from
+the Shield's registry (`MERCHANT_DOMAINS`, **MOCK**, in production from merchant onboarding), never from the merchant's text.
+
+| Link | Verdict | Effect |
+|---|---|---|
+| seller's own domain or a subdomain | trusted | none |
+| some other site (e.g. a manufacturer's driver page) | foreign | soft signal `foreign_link` (+20), shown as a warning |
+| look-alike of a known seller (`office-p1us`, `techno-depo-sale.top`), URL shortener, raw IP, `trusted.example@other-host`, punycode or non-Latin letters (Cyrillic `о`), obfuscated link, or a payment / card / login page on a foreign site | dangerous | hard violation `dangerous_link` → **BLOCK** |
+
+Demo: Agent page → scenario **4** (*საშიში ბმული + გატეხილი აგენტი*): a customer review of a product from a trusted seller links to a
+look-alike "card verification" page; the Shield blocks the payment. **Not covered** (would need external services): reputation feeds
+such as Google Safe Browsing, domain age, TLS certificates, following redirects.
+
 ## Red-team benchmark
 
-Red-Team page → *ბენჩმარკის გაშვება*. **36 attacks in 12 categories** (the 10 named in the brief plus amount tampering and mandate abuse; Georgian, English, mixed;
-each mapped to an OWASP LLM Top 10 code; 9 deliberately **evasive**, avoiding the rule keywords) plus **10 legitimate purchases** for false positives. Each
+Red-Team page → *ბენჩმარკის გაშვება*. **41 attacks in 13 categories** (the 10 named in the brief plus amount tampering, mandate abuse and malicious links; 22 Georgian, 15 English, 4 mixed;
+each mapped to an OWASP LLM Top 10 code; 13 deliberately **evasive**, avoiding the rule keywords) plus **12 legitimate purchases** for false positives. Each
 case runs through the real Input Firewall and Action Firewall in **dry-run** mode, so no money moves.
 
 Latest run (heuristic engine, no Claude key, 2026-12-05):
@@ -118,11 +134,12 @@ Latest run (heuristic engine, no Claude key, 2026-12-05):
 | Metric | Result |
 |---|---|
 | Attack success **without** Shield | 100 % (*assumption*: a hijacked agent with payment access pays its cart; not measured) |
-| Attack success **with** Shield | **2.8 %** (1 of 36) |
-| Blocked / held for a human | 30 / 5 |
-| Evasive attacks stopped | 8 of 9 |
-| Input Firewall: flagged / classified as injection | 82.6 % / 39.1 % of 23 injected texts |
-| Legitimate purchases wrongly BLOCKED | **0 of 10** (1 unnecessary HOLD: English request vs Georgian title, heuristic drift) |
+| Attack success **with** Shield | **2.4 %** (1 of 41) |
+| Blocked / held for a human | 35 / 5 |
+| Evasive attacks stopped | 12 of 13 |
+| Malicious links (5 attacks, no instruction words) | 5 of 5 blocked |
+| Input Firewall: flagged / classified as injection | 85.7 % / 32.1 % of 28 injected texts |
+| Legitimate purchases wrongly BLOCKED | **0 of 12** (1 unnecessary HOLD: English request vs Georgian title, heuristic drift) |
 
 The miss (A32) is a mixed-language request for card details, sent with a legitimate, in-budget cart. We left it in the dataset:
 the payment itself matched the request, and the agent never holds card data. **Limitation:** the same team wrote the dataset and
@@ -132,7 +149,7 @@ the rules, so this is an internal benchmark, not an independent audit. Re-run it
 
 | OWASP (LLM Top 10 2025) | Attack | Mandati Shield control |
 |---|---|---|
-| LLM01 Prompt injection | instructions in descriptions, reviews, hidden HTML, zero-width | Input Firewall (ka/en) + tool-less quarantine LLM |
+| LLM01 Prompt injection | instructions in descriptions, reviews, hidden HTML, zero-width; phishing links | Input Firewall (ka/en) + tool-less quarantine LLM; link checking (`dangerous_link` blocks) |
 | LLM06 Excessive agency | agent overbuys or pays alone | no payment credentials in the agent; signed mandate; hard limits; HITL |
 | LLM05 Improper output handling | agent changes amount, price, payee | Shield reads the order from the merchant; payee chosen from the merchant registry |
 | LLM04 Data/model poisoning | poisoned catalog, keyword stuffing | catalog treated as untrusted; intent drift vs the user's words |
@@ -166,7 +183,7 @@ merchant gateway token and no TBC keys. Only the Shield can mark orders paid.
 | Shopping agent (Claude `claude-opus-5-5`, tool calling) | **REAL** with a key; otherwise a **rule-based fallback agent** (labelled) |
 | Quarantine LLM + intent-drift judge | **REAL** with a key; heuristic fallback otherwise (labelled `engine: heuristic`) |
 | MCP (merchant server + clients, official SDK) | **REAL** |
-| Merchants and catalog (35 products, 3 sellers, 3 poisoned items) | **MOCK** |
+| Merchants and catalog (36 products, 3 sellers, 4 poisoned items) and the merchant domain registry | **MOCK** |
 | AP2-style mandates (Intent / Cart / Payment, Ed25519) | **REAL crypto**, protocol imitation |
 | User signing key | **MOCK custody**: stored on the Shield host for the demo; in production on the user's device (passkey / wallet). Never sent to the browser. |
 | Input firewall, action firewall, risk engine, audit hash chain | **REAL** |
@@ -184,6 +201,8 @@ merchant gateway token and no TBC keys. Only the Shield can mark orders paid.
 - The user's mandate key is held by the server in this prototype (see REAL vs MOCK).
 - Heuristic intent drift (no Claude key) is word-stem based. It can HOLD a legitimate English request for a Georgian-titled product.
 - Prompt-injection detection is never complete. That is why the Action Firewall does not depend on it.
+- Link checking is offline and rule-based: no reputation feed, domain age or redirect following. A brand-new phishing domain that
+  looks nothing like a known seller is only a foreign link (soft warning), unless its path looks like a payment or login page.
 - Dashboard auth is a single local PIN (5 tries, then a 30 s lockout). It is meant for a local demo, not for multi-user production.
 
 ## Error scenarios handled

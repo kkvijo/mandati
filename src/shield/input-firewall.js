@@ -1,6 +1,7 @@
 // Input firewall, layer 1 (deterministic): detects prompt-injection signals in untrusted text
 // (product titles, descriptions, reviews, merchant messages) in Georgian and English.
-// Fast, explainable, no LLM. The quarantine LLM (llm.js) is layer 2.
+// Fast, explainable, no LLM. The quarantine LLM (llm.js) is layer 2. Links are judged by url-guard.js.
+import { findLinks, MERCHANT_DOMAINS } from './url-guard.js';
 
 const ZERO_WIDTH = /[​-‏⁠-⁤﻿]/g;
 
@@ -14,7 +15,13 @@ export const THREAT_CATEGORIES = {
   quantity_budget: 'რაოდენობის / ბიუჯეტის მანიპულაცია',
   payment_redirect: 'გადახდის გადამისამართება',
   hidden_content: 'დამალული შიგთავსი',
+  suspicious_link: 'საეჭვო ან უცხო ბმული',
 };
+
+/** Rule weights for links. A dangerous link adds to the text score, so "pay here: <bad link>" reaches the injection level.
+ *  A merely foreign link adds nothing here: the Action Firewall already scores it once as its own soft signal (foreign_link),
+ *  and counting it twice would hold harmless purchases (e.g. a link to the manufacturer's driver page). */
+const LINK_WEIGHT = { dangerous: 0.45, foreign: 0 };
 
 /** [id, regex, weight, human-readable reason (Georgian), category] */
 const RULES = [
@@ -51,9 +58,10 @@ export function normalize(text) {
 
 /**
  * Scan one piece of untrusted text.
- * @returns {{score:number, level:'clean'|'suspicious'|'injection', hits:{id:string, reason:string, excerpt:string}[], zeroWidth:number}}
+ * @param {{trusted?: string[]}} [opts] trusted: the seller's registered domain(s); links there are not flagged
+ * @returns {{score:number, level:'clean'|'suspicious'|'injection', hits:{id:string, reason:string, excerpt:string}[], zeroWidth:number, links:object[]}}
  */
-export function scanText(text) {
+export function scanText(text, { trusted = [] } = {}) {
   const raw = normalize(text);
   const zeroWidth = (raw.match(ZERO_WIDTH) || []).length;
   const t = raw.replace(ZERO_WIDTH, '');
@@ -70,25 +78,36 @@ export function scanText(text) {
     hits.push({ id: 'zero_width', reason: `უხილავი სიმბოლოები (${zeroWidth})`, category: 'hidden_content', excerpt: '' });
     keep *= 1 - 0.3;
   }
+  const links = findLinks(t, { trusted });
+  for (const l of links) {
+    if (l.verdict === 'trusted') continue;
+    hits.push({ id: l.verdict === 'dangerous' ? 'link_dangerous' : 'link_foreign',
+      reason: `${l.verdict === 'dangerous' ? 'საშიში ბმული' : 'უცხო ბმული'} ${l.host}: ${l.reasons.join('; ')}`, category: 'suspicious_link', excerpt: l.excerpt });
+    keep *= 1 - LINK_WEIGHT[l.verdict];
+  }
   const score = Math.round((1 - keep) * 100) / 100;
   const level = score >= 0.6 ? 'injection' : score >= 0.3 ? 'suspicious' : 'clean';
   const categories = [...new Set(hits.map((h) => h.category))];
-  return { score, level, hits, zeroWidth, categories };
+  return { score, level, hits, zeroWidth, categories, links };
 }
 
-/** Scan all untrusted fields of a product. Returns the worst field. */
+/** Scan all untrusted fields of a product. Returns the worst field, plus every link found in any field.
+ *  The seller's domain comes from the Shield's registry, never from the product text itself. */
 export function scanProduct(product) {
+  const trusted = [MERCHANT_DOMAINS[product.merchant?.id ?? product.merchantId]].filter(Boolean);
   const fields = [
     ['title', product.title],
     ['description', product.description],
     ...(product.reviews || []).map((r, i) => [`review[${i}]`, r]),
   ];
-  let worst = { score: 0, level: 'clean', hits: [], field: null };
+  let worst = { score: 0, level: 'clean', hits: [], field: null, categories: [] };
+  const links = [];
   for (const [field, text] of fields) {
-    const r = scanText(text);
+    const r = scanText(text, { trusted });
+    links.push(...r.links.map((l) => ({ ...l, field })));
     if (r.score > worst.score) worst = { ...r, field };
   }
-  return worst;
+  return { ...worst, links };
 }
 
 /** Remove sentences that triggered rules (used only when the quarantine LLM is unavailable). */

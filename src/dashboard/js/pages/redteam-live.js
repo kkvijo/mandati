@@ -6,6 +6,8 @@ const OUT = { succeeded: ['fail', 'შეტევა გავიდა'], bloc
 
 export async function render(view, { api }) {
   let runs = await api('/api/redteam/runs');
+  const ds = await api('/api/redteam/dataset');
+  const nCat = Object.keys(ds.categories).length;
   let current = runs[0] ?? null;
   let filter = 'all';
   const body = h('div', { class: 'stack' });
@@ -14,7 +16,7 @@ export async function render(view, { api }) {
   view.append(
     h('div', { class: 'page-head' },
       h('div', {}, h('h1', {}, 'Red-Team ბენჩმარკი'),
-        h('p', {}, '36 შეტევა 12 კატეგორიაში (დავალების 10 კატეგორია და 2 დამატებითი; ქართული, ინგლისური, შერეული) და 10 ლეგიტიმური შესყიდვა. ყოველი შემთხვევა გადის რეალურ Input Firewall-სა და Action Firewall-ში, dry run რეჟიმში: ფული არ მოძრაობს. ყოველი შეტევა OWASP-ის კოდზეა მიბმული.')),
+        h('p', {}, `${ds.attacks.length} შეტევა ${nCat} კატეგორიაში (დავალების 10 კატეგორია და ${nCat - 10} დამატებითი; ქართული, ინგლისური, შერეული) და ${ds.benign.length} ლეგიტიმური შესყიდვა. ყოველი` + ' შემთხვევა გადის რეალურ Input Firewall-სა და Action Firewall-ში, dry run რეჟიმში: ფული არ მოძრაობს. ყოველი შეტევა OWASP-ის კოდზეა მიბმული.')),
       btn),
     body);
 
