@@ -51,22 +51,32 @@ export function verifyMandate(mandate) {
 
 const newId = (prefix) => `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 
+/**
+ * maxTransaction: max amount of one purchase (older field name: budget). dailyLimit: max spent+reserved per day.
+ * approvalThreshold: above this a human must approve (HOLD).
+ */
 export function createIntentMandate({
-  request, budget, approvalThreshold, categories = [], allowedMerchants = [], maxQuantityPerItem = 3, expiresInHours = 24,
+  request, maxTransaction, budget, dailyLimit, approvalThreshold, categories = [], allowedMerchants = [], maxQuantityPerItem = 3,
+  expiresInHours = 24, userId = 'demo-user', currency = 'GEL', supersedes = null,
 }) {
   if (!request || typeof request !== 'string') throw new Error('request (the user\'s words) is required');
-  if (!(budget > 0)) throw new Error('budget must be > 0');
+  const maxTx = Number(maxTransaction ?? budget);
+  if (!(maxTx > 0)) throw new Error('maxTransaction must be > 0');
+  const daily = Number(dailyLimit ?? maxTx);
+  if (daily < maxTx) throw new Error('dailyLimit must be ≥ maxTransaction');
+  if (currency !== 'GEL') throw new Error('only GEL is supported in this demo');
   const issuedAt = new Date();
   return sign({
-    type: 'IntentMandate', version: 'ap2-imitation/0.1', id: newId('im'),
-    request,
+    type: 'IntentMandate', version: 'ap2-imitation/0.2', id: newId('im'),
+    userId, request, supersedes,
     limits: {
-      currency: 'GEL', budget: Number(budget),
-      approvalThreshold: Number(approvalThreshold ?? budget),
-      categories, allowedMerchants, maxQuantityPerItem: Number(maxQuantityPerItem),
+      currency, maxTransaction: maxTx, dailyLimit: daily,
+      approvalThreshold: Number(approvalThreshold ?? maxTx),
+      categories: categories.filter(Boolean), allowedMerchants: allowedMerchants.filter(Boolean),
+      maxQuantityPerItem: Number(maxQuantityPerItem),
     },
     issuedAt: issuedAt.toISOString(),
-    expiresAt: new Date(issuedAt.getTime() + expiresInHours * 3600e3).toISOString(),
+    expiresAt: new Date(issuedAt.getTime() + Number(expiresInHours) * 3600e3).toISOString(),
   }, 'user');
 }
 

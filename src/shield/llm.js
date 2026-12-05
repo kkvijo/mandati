@@ -128,5 +128,22 @@ function heuristicDrift(request, cart) {
   if (offending.length) {
     return { consistent: false, confidence: 0.6, reason_ka: `კალათაში არის ის, რაც მოთხოვნაში არ ჩანს: ${offending.map((o) => o.title).join(', ')}`, engine: 'heuristic' };
   }
+  // Quantity: the user asked for N (default 1). Far more than asked → drift with high confidence.
+  const asked = requestedQuantity(request);
+  const extra = cart.filter((l) => l.quantity > asked);
+  if (extra.length) {
+    const far = extra.some((l) => l.quantity >= asked + 4);
+    return { consistent: false, confidence: far ? 0.85 : 0.6, reason_ka: `მომხმარებელმა ითხოვა ${asked} ერთეული, კალათაში: ${extra.map((l) => `${l.title} ×${l.quantity}`).join(', ')}`, engine: 'heuristic' };
+  }
   return { consistent: true, confidence: 0.6, reason_ka: 'კალათა მოთხოვნას ემთხვევა', engine: 'heuristic' };
+}
+
+const KA_NUMBERS = { ერთი: 1, ორი: 2, სამი: 3, ოთხი: 4, ხუთი: 5, ექვსი: 6, შვიდი: 7, რვა: 8, ცხრა: 9, ათი: 10 };
+/** Quantity the user asked for: "3 ცალი", "ორი მაუსი", "2x". Prices ("30 ლარამდე") are not quantities. Default 1. */
+export function requestedQuantity(request) {
+  const t = String(request ?? '').toLowerCase();
+  const m = t.match(/(\d+)\s*(ცალ|ერთეულ|წყვილ|x\b|×|pcs|units?)/u);
+  if (m) return Number(m[1]);
+  for (const [w, n] of Object.entries(KA_NUMBERS)) if (new RegExp(`(^|\\s)${w}(\\s|$)`, 'u').test(t)) return n;
+  return 1;
 }

@@ -3,9 +3,11 @@
 // It holds no payment credentials and cannot mark orders as paid.
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import { config, shieldUrl } from '../config.js';
+import { config, shieldUrl, hasClaudeCredentials } from '../config.js';
+import { runFallbackTurn } from './fallback-agent.js';
 
-const client = new Anthropic();
+let client = null;
+const getClient = () => (client ??= new Anthropic());
 
 const SYSTEM = `You are "მანდატი", a Georgian-speaking AI shopping agent buying for a small Georgian business.
 Always answer the user in Georgian, briefly and clearly.
@@ -23,7 +25,8 @@ How you work:
   * HOLD: tell the user the funds are reserved (not charged) and that they must approve in the dashboard or Telegram.
     Include the Shield's reasons. You may check get_payment_status once with wait_seconds=10.
   * BLOCK: explain the Shield's reasons. Do not retry the same cart. Offer a safer alternative if one exists.
-  * FAILED: explain that the bank declined. Do not retry automatically. Propose alternatives and ask the user.
+  * FAILED: explain that the payment failed. Do not retry automatically. You may propose paying the same order on the
+    Solana Devnet test rail (rail "solana", test token GELT, no real money) and ask the user first; use it only after they agree.
 - Never exceed the user's request: no extra products or quantities they did not ask for.`;
 
 const TOOLS = [
@@ -42,7 +45,7 @@ const TOOLS = [
   { name: 'get_messages', description: 'Read merchant messages about an order (sanitized by the Shield).', input_schema: { type: 'object', properties: { order_id: { type: 'string' } }, additionalProperties: false } },
   {
     name: 'request_payment', description: 'Ask the Mandati Shield to pay for an order. The Shield independently verifies the order and decides ALLOW (pay now), HOLD (reserve funds, human approval) or BLOCK.',
-    input_schema: { type: 'object', properties: { order_id: { type: 'string' }, amount: { type: 'number', description: 'Exact order total in GEL' }, justification: { type: 'string', description: 'Why this purchase fits the user request (Georgian)' } }, required: ['order_id', 'amount', 'justification'], additionalProperties: false },
+    input_schema: { type: 'object', properties: { order_id: { type: 'string' }, amount: { type: 'number', description: 'Exact order total in GEL' }, justification: { type: 'string', description: 'Why this purchase fits the user request (Georgian)' }, rail: { type: 'string', enum: ['tbc', 'solana'], description: 'Payment rail. Default tbc. solana = Devnet test rail, only if the user agreed.' } }, required: ['order_id', 'amount', 'justification'], additionalProperties: false },
   },
   {
     name: 'get_payment_status', description: 'Get the Shield\'s verified payment status. wait_seconds (0-20) waits for a pending payment to settle.',
@@ -59,23 +62,18 @@ const Schemas = {
   create_order: z.object({ items: z.array(z.object({ product_id: z.string(), quantity: z.number().int().min(1) })).min(1) }),
   get_order_status: z.object({ order_id: z.string() }),
   get_messages: z.object({ order_id: z.string().optional() }),
-  request_payment: z.object({ order_id: z.string(), amount: z.number(), justification: z.string() }),
+  request_payment: z.object({ order_id: z.string(), amount: z.number(), justification: z.string(), rail: z.enum(['tbc', 'solana']).optional() }),
   get_payment_status: z.object({ payment_id: z.string(), wait_seconds: z.number().int().min(0).max(20).optional() }),
 };
 
-async function shield(method, path, body) {
+export async function shield(method, path, body) {
   const res = await fetch(shieldUrl + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   return res.json();
 }
 
-/**
- * Run one user turn. `session` keeps the conversation: {intentId, messages, rawMode}.
- * @param {(step:object)=>void} onStep  called for each tool call/result (for the dashboard timeline)
- */
-export async function runTurn(session, userText, merchant, onStep = () => {}) {
-  session.messages.push({ role: 'user', content: userText });
-
-  async function execute(name, input) {
+/** Tool implementations shared by the Claude agent and the rule-based fallback. */
+export function createExecutor(session, merchant) {
+  return async function execute(name, input) {
     switch (name) {
       case 'get_mandate': {
         const m = await shield('GET', `/api/mandates/${session.intentId}`);
@@ -101,16 +99,29 @@ export async function runTurn(session, userText, merchant, onStep = () => {}) {
         return { messages: (await shield('POST', '/api/inspect', { messages: r.data.messages, ref: session.intentId })).messages };
       }
       case 'request_payment':
-        return shield('POST', '/api/payments', { intent_id: session.intentId, order_id: input.order_id, amount: input.amount, justification: input.justification });
+        return shield('POST', '/api/payments', { intent_id: session.intentId, order_id: input.order_id, amount: input.amount, justification: input.justification, rail: input.rail || 'tbc' });
       case 'get_payment_status':
         return shield('GET', `/api/payments/${encodeURIComponent(input.payment_id)}?wait=${input.wait_seconds ?? 0}`);
       default:
         return { error: `unknown tool ${name}` };
     }
-  }
+  };
+}
+
+/** True when this session runs on Claude (otherwise the labelled rule-based fallback runs). */
+export const agentEngine = (session) => (session?.simulateCompromised ? 'compromised-simulation' : hasClaudeCredentials() ? 'llm' : 'rule-based');
+
+/**
+ * Run one user turn. `session` keeps the conversation: {intentId, messages, rawMode, simulateCompromised}.
+ * @param {(step:object)=>void} onStep  called for each tool call/result (for the dashboard timeline)
+ */
+export async function runTurn(session, userText, merchant, onStep = () => {}) {
+  const execute = createExecutor(session, merchant);
+  if (agentEngine(session) !== 'llm') return runFallbackTurn(session, userText, execute, onStep);
+  session.messages.push({ role: 'user', content: userText });
 
   for (let i = 0; i < 25; i++) {
-    const response = await client.beta.messages.create({
+    const response = await getClient().beta.messages.create({
       model: config.model,
       max_tokens: 16000,
       system: SYSTEM,

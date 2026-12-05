@@ -90,6 +90,28 @@ export class TBCRail {
     await this.#request('POST', `/v1/tpay/payments/${encodeURIComponent(payId)}/cancel`, amount !== undefined ? { amount } : {});
     return this.status(payId);
   }
+
+  /** Refund (part of) a captured payment. TBC uses the same /cancel endpoint with an amount. */
+  refund(payId, amount) { return this.cancel(payId, amount); }
+
+  // Names of the shared PaymentRail interface (see rail.js).
+  createPayment(p) { return this.pay(p); }
+  preAuthorize(p) { return this.hold(p); }
+  getStatus(payId) { return this.status(payId); }
+
+  /** Payout destination is the merchant's TBC merchant account: chosen by the Shield, never by the agent. */
+  destinationFor(merchantId) { return `tbc-merchant:${merchantId}`; }
+
+  /** Connectivity check: obtains an access token (mock or sandbox). Never logs secrets. */
+  async testConnection() {
+    this.#token = null;
+    await this.#accessToken();
+    return { ok: true, baseUrl: this.baseUrl };
+  }
+
+  info() {
+    return { name: 'tbc', mode: config.tbc.mode, baseUrl: this.baseUrl, simulated: config.tbc.mode === 'mock', supports: { preAuth: true, partialCapture: true, partialCancelBeforeCapture: false, refund: true } };
+  }
 }
 
 export class TBCError extends Error {

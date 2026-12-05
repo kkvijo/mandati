@@ -14,6 +14,7 @@
     "merchant": "node src/merchant/mcp-server.js",
     "demo": "node scripts/run-all.js",
     "selftest": "node scripts/selftest.js",
+    "test": "node --test test/policy.test.js && node scripts/selftest.js",
     "reset": "node scripts/reset.js"
   },
   "dependencies": {

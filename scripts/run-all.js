@@ -8,6 +8,8 @@ import { config, ROOT } from '../src/config.js';
 
 // Shared secret that lets ONLY the Shield mark merchant orders as paid. The agent never receives it.
 const gatewayToken = crypto.randomBytes(16).toString('hex');
+// The human user's dashboard PIN. Only the Shield gets it; the agent process does not.
+const pin = config.dashboardPin || String(crypto.randomInt(100000, 1000000));
 
 const procs = [];
 function start(name, file, extraEnv = {}, color = 37) {
@@ -23,14 +25,15 @@ function start(name, file, extraEnv = {}, color = 37) {
 
 const children = [];
 if (config.tbc.mode === 'mock') children.push(['tbc-mock', 'src/rails/tbc-mock-server.js', {}, 33]);
-children.push(['shield', 'src/shield/server.js', { MERCHANT_GATEWAY_TOKEN: gatewayToken }, 36]);
-children.push(['agent', 'src/agent/server.js', { MERCHANT_GATEWAY_TOKEN: '' }, 35]);
+children.push(['shield', 'src/shield/server.js', { MERCHANT_GATEWAY_TOKEN: gatewayToken, DASHBOARD_PIN: pin }, 36]);
+// The agent gets none of the user's or the payment rails' secrets.
+children.push(['agent', 'src/agent/server.js', { MERCHANT_GATEWAY_TOKEN: '', DASHBOARD_PIN: '', TELEGRAM_BOT_TOKEN: '', TBC_API_KEY: '', TBC_CLIENT_ID: '', TBC_CLIENT_SECRET: '' }, 35]);
 
 for (const [n, f, e, c] of children) {
   start(n, f, e, c);
   await new Promise((r) => setTimeout(r, 700));
 }
-console.log(`\nDashboard: http://localhost:${config.ports.shield}\n`);
+console.log(`\nDashboard: http://localhost:${config.ports.shield}\nDashboard PIN: ${pin}${config.dashboardPin ? ' (from .env)' : ' (generated now; set DASHBOARD_PIN in .env to keep it fixed)'}\n`);
 
 const stop = () => { procs.forEach((p) => p.kill()); process.exit(0); };
 process.on('SIGINT', stop);

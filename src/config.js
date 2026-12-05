@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const ROOT = path.resolve(here, '..');
-export const DATA_DIR = path.join(ROOT, 'data');
+// MANDATI_DATA_DIR lets the self-test run on its own database next to a running demo.
+export const DATA_DIR = process.env.MANDATI_DATA_DIR ? path.resolve(process.env.MANDATI_DATA_DIR) : path.join(ROOT, 'data');
 
 const num = (v, d) => (v === undefined || v === '' ? d : Number(v));
 
@@ -28,6 +29,9 @@ export const config = {
     perTransactionLimit: 1500, // GEL, TBC e-commerce limit per transaction
   },
   shieldPublicUrl: process.env.SHIELD_PUBLIC_URL || `http://localhost:${num(process.env.SHIELD_PORT, 4000)}`,
+  // PIN for the human user (dashboard). The agent process never receives it, so it cannot create
+  // mandates or approve HOLDs on its own. scripts/run-all.js generates one if it is not set.
+  dashboardPin: process.env.DASHBOARD_PIN || '',
   telegram: {
     token: process.env.TELEGRAM_BOT_TOKEN || '',
     chatId: process.env.TELEGRAM_CHAT_ID || '',
