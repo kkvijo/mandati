@@ -1,0 +1,25 @@
+{
+  "name": "mandati-shield",
+  "version": "0.1.0",
+  "description": "Mandati Shield — risk-adaptive security & mandate layer between AI shopping agents and payments (GAIA AI Hackathon 2026)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "tbc-mock": "node src/rails/tbc-mock-server.js",
+    "shield": "node src/shield/server.js",
+    "agent": "node src/agent/server.js",
+    "merchant": "node src/merchant/mcp-server.js",
+    "demo": "node scripts/run-all.js",
+    "selftest": "node scripts/selftest.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "zod": "^4.6.7"
+  }
+}
