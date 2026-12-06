@@ -10,6 +10,8 @@
 // Not covered (would need external services in production): reputation feeds such as Google Safe Browsing,
 // domain age (WHOIS), TLS certificate checks, following redirects.
 
+import { bazrobaDomain } from '../merchant/bazroba.js';
+
 const SHORTENERS = new Set(['bit.ly', 'tinyurl.com', 't.co', 'goo.gl', 'is.gd', 'cutt.ly', 't.ly', 'rb.gy', 'ow.ly', 'shorturl.at', 'tiny.cc', 'buff.ly', 'rebrand.ly']);
 const RISKY_TLDS = new Set(['top', 'xyz', 'click', 'zip', 'mov', 'tk', 'ml', 'ga', 'cf', 'gq', 'icu', 'rest', 'cam', 'monster', 'sbs', 'cfd']);
 const TLDS = 'ge|com|net|org|io|info|biz|ru|ua|am|az|tr|eu|uk|de|ly|me|co|app|shop|store|site|online|link|ai|dev|example|test|top|xyz|click|zip|mov|tk|ml|ga|cf|gq|icu|rest|cam|monster|sbs|cfd';
@@ -27,6 +29,8 @@ export const MERCHANT_DOMAINS = {
   'techno-depo': 'techno-depo.example',
   'office-plus': 'office-plus.example',
   'swift-tech': 'swift-tech.example',
+  // Real test marketplace: its own site, taken from BAZROBA_API_URL in the Shield's config (not from product text).
+  ...(bazrobaDomain() ? { bazroba: bazrobaDomain() } : {}),
 };
 
 /**

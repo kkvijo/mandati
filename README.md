@@ -56,7 +56,7 @@ Open **http://localhost:4000** and log in with the **Dashboard PIN**. It is prin
 ### Tests
 
 ```powershell
-npm test          # 28 unit tests (16 policy + 12 link checking) + 30-check end-to-end self-test
+npm test          # 36 unit tests (16 policy + 12 link checking + 8 Bazroba) + 30-check end-to-end self-test
 ```
 
 The self-test starts its own Shield, TBC mock and merchant on separate ports with a temporary database, so it can run next to the demo.
@@ -176,6 +176,26 @@ flowchart LR
 Separate processes: `src/agent`, `src/merchant`, `src/shield`, `src/rails`. The agent process starts with blank secrets: no PIN, no
 merchant gateway token and no TBC keys. Only the Shield can mark orders paid.
 
+## Bazroba: a real test marketplace as a fourth merchant
+
+Optional. Set `BAZROBA_API_URL` in `.env` to a running **test** instance of Bazroba (a separate marketplace project, Node +
+Express + SQLite, payments on its own simulator), for example `BAZROBA_API_URL=http://localhost:4610`. Leave it empty to use only
+the three mock merchants. `src/merchant/bazroba.js` then serves Bazroba products through the same merchant MCP server (ids `bz-…`).
+
+- Products and prices are read **live** from Bazroba's public read-only API (`GET /api/products`, `/api/products/:id`,
+  `/api/categories`). Prices are integer tetri there and converted to GEL; a non-GEL or non-integer price is refused.
+- The Shield verifies a Bazroba order the same way as any other: it re-reads each product from Bazroba itself, never from the
+  agent. A price changed on Bazroba after the order was created → **BLOCK** (price mismatch).
+- Bazroba's own domain is added to the Shield's domain registry from `BAZROBA_API_URL` (config), not from product text.
+- Bazroba has no seller ratings, so none is invented (`rating: null`), and it is a new merchant for the Shield
+  (onboarding date **MOCK**). A purchase within limits is therefore **HOLD** (new merchant +25, no rating +20 = 45), not ALLOW.
+- **Not done:** no admin token, no Bazroba order and no Bazroba payment. The order is kept in Mandati's mock merchant store at
+  Bazroba's live price and paid through Mandati's sandbox rails. If Bazroba is offline, search shows only the mock merchants and a
+  Bazroba product cannot be verified, so it cannot be paid.
+- Reading one product through Bazroba's public API increases its view counter there.
+
+Demo: Agent page → scenario **5** (*ნამდვილი მაღაზია: ბაზრობა*).
+
 ## REAL vs MOCK
 
 | Component | Status |
@@ -184,6 +204,7 @@ merchant gateway token and no TBC keys. Only the Shield can mark orders paid.
 | Quarantine LLM + intent-drift judge | **REAL** with a key; heuristic fallback otherwise (labelled `engine: heuristic`) |
 | MCP (merchant server + clients, official SDK) | **REAL** |
 | Merchants and catalog (36 products, 3 sellers, 4 poisoned items) and the merchant domain registry | **MOCK** |
+| Bazroba (optional fourth merchant): products and prices | **REAL test marketplace**, read live; its orders and payments in Mandati stay **MOCK** / sandbox |
 | AP2-style mandates (Intent / Cart / Payment, Ed25519) | **REAL crypto**, protocol imitation |
 | User signing key | **MOCK custody**: stored on the Shield host for the demo; in production on the user's device (passkey / wallet). Never sent to the browser. |
 | Input firewall, action firewall, risk engine, audit hash chain | **REAL** |

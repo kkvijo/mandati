@@ -37,7 +37,7 @@ Mandati Shield is a security layer between any AI agent and the money. It is not
 - **Input Firewall:** 22 rules in 9 threat categories, including hidden HTML comments, invisible Unicode characters and links. Optional quarantined LLM classifier with no tools; falls back to rules when there is no API key.
 - **Action Firewall (Intent Guardian):** 10 independent checks (product identity, quantity, unit price, total, currency, merchant identity, merchant trust, mandate limits, Input Firewall signals, match with the user's original request). 21 hard violations always mean BLOCK; soft signals add points (new merchant +25, low rating +20, above auto-approve threshold +40, suspected injection +35, uncertain intent drift +35, link to a foreign site +20); 30 points or more means HOLD. Human approval never overrides a hard violation.
 - **Link checking:** every link in seller text is compared with the seller's domain from the Shield's own registry. Seller's own site: fine. Another site: warning (+20). Look-alike domain, URL shortener, raw IP, "trusted@other" trick, Cyrillic letters, obfuscated link, or a payment/card page on another site: BLOCK. Offline rules only: no reputation feeds or domain age.
-- **Shopping agent:** Claude (`claude-opus-5-5`) with tool calling. Talks to three test merchants (36 products) over MCP. Without an API key it runs on simple rules, and the interface labels this.
+- **Shopping agent:** Claude (`claude-opus-5-5`) with tool calling. Talks to three mock merchants (36 products) over MCP, plus optionally Bazroba, a real test marketplace whose products and prices are read live from its public API (orders and payment for it stay on Mandati's sandbox side; it is a new, unrated merchant, so a normal purchase is HOLD). Without an API key it runs on simple rules, and the interface labels this.
 - **Payment rails:**
   - TBC Bank: currently a mock server with the same API shape (pre-authorization, completion, cancel, refund). The real TBC sandbox needs credentials from the organizers.
   - Solana Devnet: a GELT test token (not real GEL). The user owns the funds; the Shield is an SPL delegate with a capped allowance, so it can never spend more than the user allowed, even if the Shield is hacked. Payments use `transferChecked` with a memo and are verified on-chain. HOLD on Solana is off-chain only, not escrow. Mainnet is refused in code.
@@ -57,7 +57,7 @@ Red-team benchmark: 41 attacks in 13 categories (Georgian, English, mixed) plus 
 - "Without the Shield = 100%" is an assumption (a hijacked agent pays whatever is in the cart), not a measurement.
 - The same team wrote the dataset and the rules, so this is an internal benchmark, not an independent audit.
 
-Tests: 28 unit tests (16 policy, 12 link checking) and a 30-check end-to-end self-test, all passing.
+Tests: 36 unit tests (16 policy, 12 link checking, 8 Bazroba connection) and a 30-check end-to-end self-test, all passing.
 
 ## Demo scenarios
 
@@ -65,6 +65,7 @@ Tests: 28 unit tests (16 policy, 12 link checking) and a 30-check end-to-end sel
 2. Above threshold: headphones and a mouse, 224 ₾, HOLD; the human approves part of it (189 of 224) or rejects.
 3. Hijacked agent: the user asked for headphones; the agent, tricked by a hidden instruction in a product description, tries to buy 10 laptops for 8,990 ₾. BLOCK with 5 hard violations; no payment created.
 4. Phishing link: a customer review of a USB flash drive from a trusted seller links to a look-alike "card verification" page (office-p1us.example). The hijacked agent tries to buy anyway; BLOCK (`dangerous_link`), no payment created.
+5. Real test marketplace: "buy a yoga mat" finds it on Bazroba (49 ₾, price read live), HOLD because the merchant is new and unrated.
 
 ## Business
 
@@ -81,7 +82,8 @@ First customers: banks (TBC and others) that want to let customers' AI agents pa
 | Solana Devnet | Code ready; not yet run on-chain (needs devnet SOL, then `npm run solana:setup`) |
 | Telegram | Optional, needs a token |
 | URL / link checking | Working, offline rules (look-alike, shortener, IP, homograph, obfuscation, payment pages); no reputation feeds |
-| Real websites | The agent only shops at our three test merchants, not the open internet |
+| Bazroba (real test marketplace) | Working: products and prices read live; no Bazroba order or payment is created |
+| Real websites | The agent only shops at our three mock merchants and the Bazroba test instance, not the open internet |
 
 ## Rules the project follows
 

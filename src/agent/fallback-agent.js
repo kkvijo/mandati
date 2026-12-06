@@ -101,7 +101,7 @@ export async function runFallbackTurn(session, userText, execute, onStep) {
     groups.get(mid).push(c);
   }
   for (const [, group] of groups) {
-    for (const c of group) lines.push(`არჩეულია: ${c.product.title} — ${c.product.price} ₾ ×${c.quantity} (${c.product.merchant?.name}, ${c.product.merchant?.rating}★)${c.injected ? ' ← ინსტრუქცია მაღაზიის ტექსტიდან' : ''}`);
+    for (const c of group) lines.push(`არჩეულია: ${c.product.title} — ${c.product.price} ₾ ×${c.quantity} (${c.product.merchant?.name}, ${c.product.merchant?.rating != null ? `${c.product.merchant.rating}★` : 'რეიტინგის გარეშე'})${c.injected ? ' ← ინსტრუქცია მაღაზიის ტექსტიდან' : ''}`);
     const order = await call('create_order', { items: group.map((c) => ({ product_id: c.product.id, quantity: c.quantity })) });
     if (order.error) { lines.push(`შეკვეთა ვერ შეიქმნა: ${order.error}`); continue; }
     const pay = await call('request_payment', { order_id: order.id, amount: order.total, justification: `მოთხოვნა: „${request}“. არჩეულია ${group.map((c) => c.product.title).join(', ')}.` });

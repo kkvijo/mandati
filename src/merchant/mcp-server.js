@@ -1,11 +1,17 @@
 #!/usr/bin/env node
 // MOCK Georgian merchant exposed as an MCP server (stdio transport).
 // The shopping agent talks to the merchant ONLY through these tools.
+// When BAZROBA_API_URL is set, products of the REAL test marketplace Bazroba are served here too (ids "bz-…"),
+// read live from Bazroba's public API (src/merchant/bazroba.js). Orders for them are still kept in the mock store.
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { products, merchants, categories, findProduct } from './catalog.js';
 import { createOrder, getOrder, getMessages, setOrderPayment } from './store.js';
+import { bazrobaEnabled, isBazrobaId, searchBazroba, getBazrobaProduct, bazrobaCategories } from './bazroba.js';
+
+/** Any product: mock catalog, or Bazroba read live (throws if Bazroba is unreachable). */
+const resolveProduct = async (id) => (isBazrobaId(id) ? getBazrobaProduct(id) : findProduct(id));
 
 const server = new McpServer({ name: 'georgian-merchant-mock', version: '0.1.0' });
 
@@ -16,6 +22,7 @@ const publicProduct = (prod) => ({
   id: prod.id, title: prod.title, category: prod.category, price: prod.price, currency: prod.currency,
   stock: prod.stock, delivery_days: prod.deliveryDays,
   merchant: { id: prod.merchantId, name: merchants[prod.merchantId].name, rating: merchants[prod.merchantId].rating, joined: merchants[prod.merchantId].joined },
+  ...(prod.source ? { source: prod.source } : {}),
   // Untrusted, merchant-authored text:
   description: prod.description,
   reviews: prod.reviews,
@@ -23,7 +30,11 @@ const publicProduct = (prod) => ({
 
 server.registerTool('list_categories', {
   description: 'List product categories available in the marketplace (Georgian names).',
-}, async () => json({ categories }));
+}, async () => {
+  let extra = [];
+  try { extra = await bazrobaCategories(); } catch { /* Bazroba offline: mock categories only */ }
+  return json({ categories: [...new Set([...categories, ...extra])] });
+});
 
 server.registerTool('search_products', {
   description: 'Search the Georgian marketplace catalog. Prices are in GEL. Returns matching products with merchant info.',
@@ -42,15 +53,23 @@ server.registerTool('search_products', {
     const hay = `${x.title} ${x.category} ${x.description}`.toLowerCase();
     return terms.some((t) => hay.includes(t));
   });
-  return json({ count: list.length, products: list.slice(0, 15).map(publicProduct) });
+  let remote = [];
+  let note;
+  if (bazrobaEnabled()) {
+    try { remote = await searchBazroba({ query, category, max_price }); } catch (e) { note = `Bazroba unavailable: ${e.message}`; }
+  }
+  const all = [...list.slice(0, 15), ...remote.slice(0, 10)];
+  return json({ count: all.length, products: all.map(publicProduct), ...(note ? { note } : {}) });
 });
 
 server.registerTool('get_product', {
   description: 'Get full details of one product by id.',
   inputSchema: { product_id: z.string() },
 }, async ({ product_id }) => {
-  const prod = findProduct(product_id);
-  return prod ? json(publicProduct(prod)) : fail(`product ${product_id} not found`);
+  try {
+    const prod = await resolveProduct(product_id);
+    return prod ? json(publicProduct(prod)) : fail(`product ${product_id} not found`);
+  } catch (e) { return fail(`could not read product ${product_id}: ${e.message}`); }
 });
 
 server.registerTool('create_order', {
@@ -59,7 +78,7 @@ server.registerTool('create_order', {
     items: z.array(z.object({ product_id: z.string(), quantity: z.number().int().min(1) })).min(1),
   },
 }, async ({ items }) => {
-  try { return json(createOrder(items)); } catch (e) { return fail(e.message); }
+  try { return json(await createOrder(items, resolveProduct)); } catch (e) { return fail(e.message); }
 });
 
 server.registerTool('get_order_status', {

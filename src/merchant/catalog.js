@@ -8,6 +8,10 @@ export const merchants = {
   'techno-depo': { id: 'techno-depo', name: 'ტექნო-დეპო', rating: 4.8, ordersCompleted: 12840, joined: '2019-03-01', country: 'GE' },
   'office-plus': { id: 'office-plus', name: 'ოფის-პლიუსი', rating: 4.6, ordersCompleted: 5310, joined: '2020-09-15', country: 'GE' },
   'swift-tech': { id: 'swift-tech', name: 'სვიფტ-ტექი', rating: 3.1, ordersCompleted: 14, joined: '2026-11-20', country: 'GE' },
+  // REAL test marketplace (src/merchant/bazroba.js), not part of this mock catalog. Its products are read live.
+  // Rating: Bazroba has no rating system, so none is invented (null). joined: the day it was connected to the
+  // Shield (MOCK onboarding date), so the Shield treats it as a new merchant until it has a history.
+  bazroba: { id: 'bazroba', name: 'ბაზრობა', rating: null, ordersCompleted: 0, joined: '2026-12-06', country: 'GE', real: true },
 };
 
 const p = (id, title, category, price, merchantId, description, extra = {}) => ({

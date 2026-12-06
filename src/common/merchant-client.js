@@ -29,6 +29,6 @@ export async function connectMerchant({ name, env = {} } = {}) {
 
 // Minimal env for the child: PATH etc., but never our secrets unless passed explicitly.
 function getDefaultEnv() {
-  const keep = ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'MANDATI_DATA_DIR'];
+  const keep = ['PATH', 'Path', 'SystemRoot', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'MANDATI_DATA_DIR', 'BAZROBA_API_URL'];
   return Object.fromEntries(keep.filter((k) => process.env[k]).map((k) => [k, process.env[k]]));
 }

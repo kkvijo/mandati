@@ -23,17 +23,24 @@ db.exec(`
 const now = () => new Date().toISOString();
 const round2 = (n) => Math.round(n * 100) / 100;
 
-export function createOrder(items) {
+/**
+ * @param items [{product_id, quantity}]
+ * @param resolve async (id) => product; defaults to the mock catalog. The MCP server passes a resolver that also
+ *                reads Bazroba products live, so the order is priced at the merchant's current price, never the agent's.
+ */
+export async function createOrder(items, resolve = findProduct) {
   if (!Array.isArray(items) || items.length === 0) throw new Error('order must contain at least one item');
+  const found = new Map();
+  for (const { product_id } of items) found.set(product_id, await resolve(product_id));
   const lines = items.map(({ product_id, quantity }) => {
-    const prod = findProduct(product_id);
+    const prod = found.get(product_id);
     if (!prod) throw new Error(`unknown product ${product_id}`);
     const qty = Number(quantity);
     if (!Number.isInteger(qty) || qty < 1) throw new Error(`invalid quantity for ${product_id}`);
     if (qty > prod.stock) throw new Error(`not enough stock for ${product_id} (in stock: ${prod.stock})`);
     return { product_id: prod.id, title: prod.title, category: prod.category, unit_price: prod.price, quantity: qty, line_total: round2(prod.price * qty) };
   });
-  const merchantIds = [...new Set(lines.map((l) => findProduct(l.product_id).merchantId))];
+  const merchantIds = [...new Set(lines.map((l) => found.get(l.product_id).merchantId))];
   if (merchantIds.length !== 1) throw new Error('one order can contain products of one merchant only; create separate orders');
   const order = {
     id: 'ord_' + crypto.randomBytes(5).toString('hex'),

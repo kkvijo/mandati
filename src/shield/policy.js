@@ -127,7 +127,8 @@ export async function evaluatePayment({
   const ageDays = (Date.now() - Date.parse(merchant?.joined ?? 0)) / 86400e3;
   const trust = [];
   if (ageDays < 30) { signals.push(soft('merchant_new', `მაღაზია „${merchant?.name}“ ახალია (${Math.round(ageDays)} დღე)`, `joined=${merchant?.joined}`)); trust.push(`${Math.round(ageDays)} დღე`); }
-  if ((merchant?.rating ?? 0) < 4) { signals.push(soft('merchant_low_rating', `მაღაზიას დაბალი რეიტინგი აქვს (${merchant?.rating}★)`, `rating=${merchant?.rating}`)); trust.push(`${merchant?.rating}★`); }
+  const unrated = merchant?.rating === null || merchant?.rating === undefined;
+  if (unrated || merchant.rating < 4) { signals.push(soft('merchant_low_rating', unrated ? `მაღაზიას რეიტინგი არ აქვს (${merchant?.name})` : `მაღაზიას დაბალი რეიტინგი აქვს (${merchant.rating}★)`, `rating=${merchant?.rating ?? 'none'}`)); trust.push(unrated ? 'რეიტინგი არ აქვს' : `${merchant.rating}★`); }
   check('seller_trust', 'გამყიდველის სანდოობა', trust.length ? 'warn' : 'pass', trust.join(', ') || `${merchant?.rating}★, ${Math.round(ageDays)} დღე`);
 
   // --- 9b. Mandate limits ---
